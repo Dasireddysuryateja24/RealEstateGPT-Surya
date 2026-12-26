@@ -392,7 +392,9 @@ function SearchPageContent() {
   const webDiscoveries = state.webDiscoveries;
   const hasVerified = state.sections.length > 0 && totalCount > 0;
 
-  const webNotice = null;
+  const webNotice = !loading && hydrated && !hasVerified
+    ? "Live property inventory is not connected yet. Location search works, but no listing prices or source links are available until a licensed property provider is configured."
+    : null;
 
   return (
     <div className="min-h-screen bg-background" data-search-hydrated={hydrated ? "true" : "false"}>
@@ -472,6 +474,11 @@ function SearchPageContent() {
         </div>
 
         {/* Results */}
+        {webNotice && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {webNotice}
+          </div>
+        )}
         <main className="min-w-0">
           {!hydrated ? (
             <div className="space-y-3">

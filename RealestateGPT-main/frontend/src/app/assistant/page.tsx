@@ -183,7 +183,6 @@ export default function AssistantPage() {
   }, [messages, sending, scrollToBottom]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
     const params = new URLSearchParams(window.location.search);
     const prompt =
       params.get("prompt")?.trim() || sessionStorage.getItem("assistant_draft")?.trim();
@@ -261,25 +260,6 @@ export default function AssistantPage() {
           <Sparkles className="h-10 w-10 animate-pulse text-green-600" />
           <p className="text-slate-500">Initializing your property assistant…</p>
         </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <div className="mx-auto mb-6 flex size-14 items-center justify-center rounded-2xl bg-emerald-950 text-[#d7e9bd] shadow-lg shadow-emerald-950/15">
-          <Sparkles className="size-7" />
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900">Sign in to use your property assistant</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Save your conversations, search real listings conversationally, and get personalized property guidance.
-        </p>
-        <Link href="/auth/login?next=%2Fassistant">
-          <Button className="mt-6 w-full bg-green-600 hover:bg-green-700">
-            Sign In to Continue
-          </Button>
-        </Link>
       </div>
     );
   }

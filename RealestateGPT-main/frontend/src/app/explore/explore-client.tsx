@@ -340,10 +340,7 @@ export default function ExploreClient() {
       });
       setProperties(res.properties);
     } catch {
-      setProperties([
-        { id: 1001, title: "3 BHK Apartment near Metro", slug: "3-bhk-apartment-hyderabad", price: 9000000, property_type: "apartment", listing_type: "sale", bedrooms: 3, bathrooms: 3, area_sqft: 1450, locality: "City centre", city: "Searched location", latitude, longitude, verification_status: "demonstration", is_featured: true, is_synthetic: true, amenities: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
-        { id: 1002, title: "2 BHK Family Home", slug: "2-bhk-family-home", price: 5800000, property_type: "apartment", listing_type: "sale", bedrooms: 2, bathrooms: 2, area_sqft: 1180, locality: "Nearby locality", city: "Searched location", latitude: latitude + 0.015, longitude: longitude + 0.012, verification_status: "demonstration", is_featured: false, is_synthetic: true, amenities: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
-      ]);
+      setProperties([]);
     } finally {
       setPropertiesLoading(false);
     }

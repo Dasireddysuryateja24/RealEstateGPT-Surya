@@ -45,32 +45,28 @@ const RESULT_MAX_AGE_MS = 120_000;
 /** Debounce window for filter-driven re- searches. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-function buildOfflineSearch(query: string, filters: SearchFilters): UnifiedSearchResponse {
+function buildNoDataSearch(query: string, filters: SearchFilters): UnifiedSearchResponse {
   const now = new Date().toISOString();
-  const catalogue: Property[] = [
-    { id: 1001, title: "3 BHK Apartment near Metro", slug: "3-bhk-apartment-hyderabad", price: 9000000, property_type: "apartment", listing_type: "sale", bedrooms: 3, bathrooms: 3, area_sqft: 1450, locality: "HITEC City", city: "Hyderabad", state: "Telangana", address: "HITEC City, Hyderabad", verification_status: "demonstration", is_featured: true, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
-    { id: 1002, title: "2 BHK Family Home", slug: "2-bhk-family-home-hyderabad", price: 5800000, property_type: "apartment", listing_type: "sale", bedrooms: 2, bathrooms: 2, area_sqft: 1180, locality: "Kukatpally", city: "Hyderabad", state: "Telangana", address: "Kukatpally, Hyderabad", verification_status: "demonstration", is_featured: true, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
-    { id: 1003, title: "Modern 3 BHK for Rent", slug: "modern-3-bhk-rent-hyderabad", price: 42000, rent_amount: 42000, rent_period: "monthly", property_type: "apartment", listing_type: "rent", bedrooms: 3, bathrooms: 2, area_sqft: 1320, locality: "Gachibowli", city: "Hyderabad", state: "Telangana", address: "Gachibowli, Hyderabad", verification_status: "demonstration", is_featured: false, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
-    { id: 1004, title: "4 BHK Independent Villa", slug: "4-bhk-villa-hyderabad", price: 22000000, property_type: "villa", listing_type: "sale", bedrooms: 4, bathrooms: 4, area_sqft: 2800, locality: "Nanakramguda", city: "Hyderabad", state: "Telangana", address: "Nanakramguda, Hyderabad", verification_status: "demonstration", is_featured: true, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
-  ];
-  const selected = catalogue.filter((property) => {
-    if (filters.listing_type && property.listing_type !== filters.listing_type) return false;
-    if (filters.property_type && property.property_type !== filters.property_type) return false;
-    if (filters.bedrooms && property.bedrooms !== filters.bedrooms) return false;
-    if (filters.max_price && property.listing_type === "sale" && property.price > filters.max_price) return false;
-    return true;
-  });
-  const properties = selected.length > 0 ? selected : catalogue;
   return {
     query,
-    parsed: { raw_text: query, city: "Hyderabad", listing_type: filters.listing_type || undefined, bedrooms: filters.bedrooms ?? undefined, nearby_requirements: [] },
-    verified_properties: properties,
-    verified_total: properties.length,
+    parsed: { raw_text: query, city: filters.city, listing_type: filters.listing_type || undefined, bedrooms: filters.bedrooms ?? undefined, nearby_requirements: [] },
+    verified_properties: [],
+    verified_total: 0,
     web_discoveries: [],
     web_total: 0,
-    sections: [{ id: "demo-results", title: "Available sample properties", count: properties.length, items: properties }],
+    sections: [],
     facets: {},
-    metadata: { web_search_used: false, provider_status: "demo", retrieved_at: now, cache_hit: false, stale_cache_used: false, queries_used: [], counts: { verified: properties.length }, latency_ms: {} },
+    metadata: {
+      web_search_used: false,
+      provider_status: "no_inventory_source",
+      retrieved_at: now,
+      cache_hit: false,
+      stale_cache_used: false,
+      queries_used: [],
+      counts: { verified: 0, web: 0 },
+      web_message: "Live property inventory is not configured. No listings or prices are available for this location.",
+      latency_ms: {},
+    },
   };
 }
 
@@ -369,7 +365,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           : "");
 
       if (process.env.NODE_ENV === "production") {
-        const offline = buildOfflineSearch(unifiedQuery, current.filters);
+        const offline = buildNoDataSearch(unifiedQuery, current.filters);
         cacheRef.current.set(requestSignature, { timestamp: Date.now(), data: offline });
         setState((s) => ({
           ...s,
@@ -419,7 +415,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         setStatus("ready");
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        const offline = buildOfflineSearch(unifiedQuery, current.filters);
+        const offline = buildNoDataSearch(unifiedQuery, current.filters);
         cacheRef.current.set(requestSignature, { timestamp: Date.now(), data: offline });
         setState((s) => ({
           ...s,
