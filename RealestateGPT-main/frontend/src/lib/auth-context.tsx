@@ -115,6 +115,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const profile = await authApi.getProfile();
       setUser(profile);
     } catch {
+      try {
+        const demoUser = window.localStorage.getItem("regpt_demo_user");
+        if (demoUser) {
+          setUser(JSON.parse(demoUser) as User);
+          return;
+        }
+      } catch {
+        // No valid demo session is available.
+      }
       setUser(null);
     }
   }, []);
