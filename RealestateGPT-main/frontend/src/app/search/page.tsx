@@ -477,6 +477,32 @@ function SearchPageContent() {
         {webNotice && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             {webNotice}
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {[
+                {
+                  name: "MagicBricks",
+                  url: `https://www.magicbricks.com/property-for-${filters.listing_type === "rent" ? "rent" : "sale"}-real-estate/${encodeURIComponent(filters.city || filters.locality || filters.q || "India")}-pppfr`,
+                },
+                {
+                  name: "99acres",
+                  url: `https://www.99acres.com/search/property/buy/residential/${encodeURIComponent(filters.city || filters.locality || filters.q || "India")}?keyword=${encodeURIComponent(`${filters.bedrooms ? `${filters.bedrooms}-BHK ` : "property "}${filters.listing_type === "rent" ? "rent" : "buy"} ${filters.city || filters.locality || filters.q || "India"}`)}`,
+                },
+                {
+                  name: "Housing",
+                  url: `https://housing.com/${filters.listing_type === "rent" ? "rent" : "buy"}-property-in-${encodeURIComponent((filters.city || filters.locality || filters.q || "India").toLowerCase().replaceAll(" ", "-"))}`,
+                },
+              ].map((source) => (
+                <a
+                  key={source.name}
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-amber-300/70 bg-white px-3 py-2.5 text-sm font-medium text-amber-950 transition hover:border-amber-500 hover:bg-amber-100"
+                >
+                  {source.name} - Check live listings
+                </a>
+              ))}
+            </div>
           </div>
         )}
         <main className="min-w-0">
