@@ -1,0 +1,663 @@
+"use client";
+
+import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/components/ui/tabs";
+import { Select } from "@/components/ui/select";
+import { HorizontalFilters } from "@/components/horizontal-filters";
+import PropertyCard from "@/components/property-card";
+import WebDiscoveryCard from "@/components/web-discovery-card";
+import {
+  Search,
+  MapPin,
+  Building2,
+  Loader2,
+  LocateFixed,
+  LocateOff,
+  Clock3,
+  Sparkles,
+  Globe2,
+  LayoutList,
+  LayoutGrid,
+  Navigation,
+} from "lucide-react";
+import type { Property, SearchIntent } from "@/lib/types";
+import { useSearchState, useSyncUrlSearch, type SortKey } from "@/lib/search-context";
+
+type LocState = "idle" | "pending" | "granted" | "denied" | "timeout" | "unsupported";
+
+function NearMeBanner({
+  locState,
+  userCoords,
+  onRequest,
+  onClear,
+  onRefresh,
+}: {
+  locState: LocState;
+  userCoords: { lat: number; lng: number } | null;
+  onRequest: () => void;
+  onClear: () => void;
+  onRefresh?: () => void;
+}) {
+  if (locState === "granted" && userCoords) {
+    return (
+      <div className="flex flex-col gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2.5 text-sm text-emerald-900">
+          <LocateFixed className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            Searching near{" "}
+            <span className="font-medium tabular-nums">
+              {userCoords.lat.toFixed(4)}, {userCoords.lng.toFixed(4)}
+            </span>
+            <span className="text-emerald-700/70"> · within 5 km</span>
+          </span>
+        </div>
+        <div className="flex gap-2">
+          {onRefresh && (
+            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={onRefresh}>
+              Refresh
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={onClear}>
+            Use manual search
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const messages: Partial<
+    Record<LocState, { icon: typeof LocateOff; title: string; note: string; retry?: boolean }>
+  > = {
+    denied: {
+      icon: LocateOff,
+      title: "Location access was denied",
+      note: "You can still search by city, locality, or address.",
+    },
+    timeout: {
+      icon: Clock3,
+      title: "Location request timed out",
+      note: "Your browser did not respond in time. Retry, or continue with a manual search.",
+      retry: true,
+    },
+    unsupported: {
+      icon: LocateOff,
+      title: "Location is not supported by this browser",
+      note: "Use a city or locality to find properties near a place you know.",
+    },
+  };
+
+  if (locState in messages) {
+    const msg = messages[locState];
+    const Icon = msg!.icon;
+    return (
+      <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-4 py-3">
+        <div className="flex items-start gap-3">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-amber-900">{msg!.title}</p>
+            <p className="mt-0.5 text-xs text-amber-800/80">{msg!.note}</p>
+            {msg!.retry && (
+              <Button variant="outline" size="sm" className="mt-2 h-8 text-xs" onClick={onRequest}>
+                Retry location
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Navigation className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">Find properties near you</p>
+          <p className="text-xs text-muted-foreground truncate">
+            Allow location access to search within a radius of your current position.
+          </p>
+        </div>
+      </div>
+      <Button size="sm" onClick={onRequest} disabled={locState === "pending"} className="shrink-0 rounded-lg">
+        {locState === "pending" ? (
+          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <LocateFixed className="mr-2 h-3.5 w-3.5" />
+        )}
+        {locState === "pending" ? "Requesting…" : "Allow location"}
+      </Button>
+    </div>
+  );
+}
+
+function IntentChips({ intent }: { intent: SearchIntent | null }) {
+  if (!intent) return null;
+  const chips: string[] = [];
+  if (intent.listing_type === "rent") chips.push("Rent");
+  if (intent.listing_type === "sale") chips.push("Buy");
+  if (intent.bedrooms != null) chips.push(`${intent.bedrooms} BHK`);
+  if (intent.max_price != null) {
+    const lakh = intent.max_price / 100000;
+    chips.push(`Under ₹${lakh % 1 === 0 ? lakh.toFixed(0) : lakh.toFixed(1)}L`);
+  }
+  if (intent.min_price != null) chips.push("Premium");
+  if (intent.city) chips.push(intent.city);
+  if (intent.locality) chips.push(intent.locality);
+  if (intent.property_type) chips.push(intent.property_type);
+  if (intent.nearby_requirements?.length) {
+    intent.nearby_requirements.forEach((req) =>
+      chips.push(`Near ${req.type.replace("_", " ")}`)
+    );
+  }
+  if (chips.length === 0) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Interpreted search">
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Sparkles className="h-3 w-3" /> Interpreted
+      </span>
+      {chips.map((chip) => (
+        <Badge
+          key={chip}
+          variant="secondary"
+          className="rounded-md bg-primary/5 text-xs font-medium text-foreground"
+        >
+          {chip}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+function ResultHeader({
+  totalCount,
+  viewMode,
+  onViewModeChange,
+  sort,
+  onSortChange,
+}: {
+  totalCount: number;
+  viewMode: "list" | "grid";
+  onViewModeChange: (m: "list" | "grid") => void;
+  sort: SortKey;
+  onSortChange: (s: SortKey) => void;
+}) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-2 text-sm">
+        <h2 className="font-semibold text-foreground tabular-nums">
+          {totalCount} result{totalCount === 1 ? "" : "s"}
+        </h2>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-1 rounded-lg border border-border bg-card p-0.5 sm:flex">
+          <button
+            type="button"
+            onClick={() => onViewModeChange("list")}
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+              viewMode === "list" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+            }`}
+            aria-label="List view"
+          >
+            <LayoutList className="h-3.5 w-3.5" />
+            List
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewModeChange("grid")}
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${
+              viewMode === "grid" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+            }`}
+            aria-label="Grid view"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            Grid
+          </button>
+        </div>
+        <Select
+          value={sort}
+          onChange={(e) => onSortChange(e.target.value as SortKey)}
+          className="h-8 w-[160px] text-xs"
+          options={[
+            { value: "relevance", label: "Relevance" },
+            { value: "price_asc", label: "Price: Low to High" },
+            { value: "price_desc", label: "Price: High to Low" },
+            { value: "newest", label: "Newest" },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}
+
+function sortedProperties(items: Property[], sort: SortKey): Property[] {
+  const copy = [...items];
+  switch (sort) {
+    case "price_asc":
+      return copy.sort((a, b) => a.price - b.price);
+    case "price_desc":
+      return copy.sort((a, b) => b.price - a.price);
+    case "newest":
+      return copy.sort((a, b) => {
+        const ak = a.first_seen_at ?? a.created_at;
+        const bk = b.first_seen_at ?? b.created_at;
+        return new Date(bk).getTime() - new Date(ak).getTime();
+      });
+    default:
+      return items;
+  }
+}
+
+function VerifiedSections({
+  sections,
+  viewMode,
+  sort,
+}: {
+  sections: ReturnType<typeof useSearchState>["state"]["sections"];
+  viewMode: "list" | "grid";
+  sort: SortKey;
+}) {
+  if (!sections || sections.length === 0) return null;
+  return (
+    <div className="space-y-8">
+      {sections.map((section, idx) => {
+        const items = sortedProperties(section.items, sort);
+        return (
+          <section key={section.id || idx}>
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+                  {section.title}
+                </h3>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {section.count} propert{section.count === 1 ? "y" : "ies"}
+                </p>
+              </div>
+            </div>
+            {viewMode === "grid" ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {items.map((property) => (
+                  <PropertyCard
+                    key={property.id}
+                    property={property}
+                    variant="grid"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {items.map((property) => (
+                  <PropertyCard
+                    key={property.id}
+                    property={property}
+                    variant="list"
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function SearchPageContent() {
+  const router = useRouter();
+  const search = useSearchState();
+  useSyncUrlSearch(typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : "");
+  const { state, status: searchStatus, error: searchError, hydrated } = search;
+  const loading = searchStatus === "loading";
+
+  // Re-mirror the restored filters into the URL whenever the page becomes
+  // visible again: navigating back to /search must restore the query string.
+  useEffect(() => {
+    if (!hydrated || !search.syncUrlSearch) return;
+    search.syncUrlSearch(
+      typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : ""
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  const [locState, setLocState] = useState<LocState>("idle");
+  const locationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const filters = state.filters;
+  const includeWeb = state.includeWeb;
+  const userCoords = state.userCoords;
+  const sort = state.sort;
+  const viewMode = state.viewMode;
+
+  const requestLocation = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocState("unsupported");
+      return;
+    }
+    setLocState("pending");
+    if (locationTimerRef.current) clearTimeout(locationTimerRef.current);
+    locationTimerRef.current = setTimeout(() => {
+      setLocState((current) => (current === "pending" ? "timeout" : current));
+    }, 10000);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (locationTimerRef.current) clearTimeout(locationTimerRef.current);
+        search.setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocState("granted");
+      },
+      () => {
+        if (locationTimerRef.current) clearTimeout(locationTimerRef.current);
+        setLocState("denied");
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.setUserCoords]);
+
+  const clearLocation = useCallback(() => {
+    if (locationTimerRef.current) clearTimeout(locationTimerRef.current);
+    search.setUserCoords(null);
+    setLocState("idle");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.setUserCoords]);
+
+  const resetFilters = useCallback(() => {
+    search.setFilters(({ q, city, listing_type, property_type }) => ({
+      q, city, listing_type, property_type,
+    }));
+  }, [search]);
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void search.runSearch();
+  };
+
+  const clearSearch = () => {
+    search.clearSearch();
+    setLocState("idle");
+  };
+
+  const totalCount = state.results.length;
+  const webDiscoveries = state.webDiscoveries;
+  const hasVerified = state.sections.length > 0 && totalCount > 0;
+
+  const webNotice = null;
+
+  return (
+    <div className="min-h-screen bg-background" data-search-hydrated={hydrated ? "true" : "false"}>
+      {/* Search Bar - Sticky at top */}
+      <div className="sticky top-[65px] z-30 border-b border-border/60 bg-background/90 backdrop-blur">
+        <div className="page-shell py-3">
+          <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/70" />
+              <Input
+                value={filters.q || ""}
+                onChange={(e) => search.setFilters((f) => ({ ...f, q: e.target.value }))}
+                placeholder='Try "3 BHK under ₹90L near metro in Hyderabad"'
+                className="h-10 rounded-xl border-border/70 bg-card pl-9 pr-3 text-sm shadow-sm focus-visible:ring-primary"
+                aria-label="Search properties"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" className="h-10 rounded-xl px-5 gap-1.5 text-sm font-medium shadow-sm">
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Search className="h-4 w-4" />
+                )}
+                Search
+              </Button>
+              {(filters.q || state.hasResults) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearSearch}
+                  className="h-10 rounded-xl text-sm"
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="page-shell py-5">
+        {/* Near Me Banner */}
+        <div className="mb-4">
+          <NearMeBanner
+            locState={locState}
+            userCoords={userCoords}
+            onRequest={requestLocation}
+            onClear={clearLocation}
+            onRefresh={() => void search.refreshSearch()}
+          />
+        </div>
+
+        {/* Horizontal Filters */}
+        <div className="mb-4">
+          <HorizontalFilters
+            filters={filters}
+            onChange={(next) => search.setFilters(next)}
+            onReset={resetFilters}
+          />
+        </div>
+
+        {/* Include Web Toggle */}
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-border/50 bg-card/40 px-3 py-2 text-xs">
+          <input
+            id="include-web"
+            type="checkbox"
+            checked={includeWeb}
+            onChange={(e) => search.setIncludeWeb(e.target.checked)}
+            className="mt-0.5 h-3.5 w-3.5 rounded accent-amber-600"
+          />
+          <label htmlFor="include-web" className="text-muted-foreground">
+            Include web listings
+            <span className="text-muted-foreground/70"> · bounded web discovery, labeled separately</span>
+          </label>
+        </div>
+
+        {/* Results */}
+        <main className="min-w-0">
+          {!hydrated ? (
+            <div className="space-y-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Card key={i}>
+                  <CardContent className="flex gap-4 p-3.5">
+                    <Skeleton className="h-24 w-32 shrink-0 rounded-lg sm:block" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3 w-1/2" />
+                      <Skeleton className="h-3 w-full" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : loading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Card key={i}>
+                  <CardContent className="flex gap-4 p-3.5">
+                    <Skeleton className="h-24 w-32 shrink-0 rounded-lg sm:block" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3 w-1/2" />
+                      <Skeleton className="h-3 w-full" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : searchError ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+                <Building2 className="h-14 w-14 text-muted-foreground/30" />
+                <h3 className="mt-4 text-base font-semibold text-foreground">
+                  Search is temporarily unavailable
+                </h3>
+                <p className="mt-2 max-w-sm text-sm text-muted-foreground">{searchError}</p>
+                <div className="mt-5 flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void search.runSearch()}
+                  >
+                    Retry search
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={clearSearch}>
+                    Clear
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : hasVerified || webDiscoveries.length > 0 ? (
+            <>
+              <IntentChips intent={state.intent} />
+
+              {state.hasResults && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+                  <Badge variant="outline" className="rounded-md tabular-nums">
+                    {totalCount} Verified
+                  </Badge>
+                  {webDiscoveries.length > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="rounded-md bg-amber-500/15 text-amber-800 tabular-nums"
+                    >
+                      {webDiscoveries.length} Web discoveries
+                    </Badge>
+                  )}
+                </div>
+              )}
+
+              {webNotice}
+
+              {hasVerified && (
+                <Tabs defaultValue="verified" className="w-full">
+                  <TabsList variant="line" className="mb-3 h-auto w-full justify-start rounded-none border-b border-border p-0">
+                    <TabsTrigger value="verified" className="h-8 text-xs">
+                      Verified ({totalCount})
+                    </TabsTrigger>
+                    {webDiscoveries.length > 0 && (
+                      <TabsTrigger value="web" className="h-8 text-xs">
+                        Web ({webDiscoveries.length})
+                      </TabsTrigger>
+                    )}
+                  </TabsList>
+
+                  <TabsContent value="verified">
+                    <ResultHeader
+                      totalCount={totalCount}
+                      viewMode={viewMode}
+                      onViewModeChange={search.setViewMode}
+                      sort={sort}
+                      onSortChange={search.setSort}
+                    />
+                    <VerifiedSections
+                      sections={state.sections}
+                      viewMode={viewMode}
+                      sort={sort}
+                    />
+                  </TabsContent>
+
+                  {webDiscoveries.length > 0 && (
+                    <TabsContent value="web">
+                      <div className="mb-3 flex items-center gap-2">
+                        <Badge
+                          variant="secondary"
+                          className="rounded-md bg-amber-500/15 text-amber-800 text-xs"
+                        >
+                          <Globe2 className="h-3.5 w-3.5" /> Web Discovery
+                        </Badge>
+                      </div>
+                      <p className="mb-4 text-xs text-muted-foreground/90">
+                        These listings were discovered from web sources and are not verified inventory.
+                        Check the original source for current availability.
+                      </p>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {webDiscoveries.map((d) => (
+                          <WebDiscoveryCard key={d.id} discovery={d} />
+                        ))}
+                      </div>
+                    </TabsContent>
+                  )}
+                </Tabs>
+              )}
+
+              {!hasVerified && webDiscoveries.length > 0 && (
+                <>
+                  <div className="mb-3 flex items-center gap-2">
+                    <Badge
+                      variant="secondary"
+                      className="rounded-md bg-amber-500/15 text-amber-800 text-xs"
+                    >
+                      <Globe2 className="h-3.5 w-3.5" /> Web Discoveries
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {webDiscoveries.map((d) => (
+                      <WebDiscoveryCard key={d.id} discovery={d} />
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+                <MapPin className="h-14 w-14 text-muted-foreground/30" />
+                <h3 className="mt-4 text-base font-semibold text-foreground">No properties found</h3>
+                <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+                  Nothing in the current inventory matches these criteria. Adjust location, filters, or
+                  budget — or ask the AI assistant for guidance.
+                </p>
+                <div className="mt-5 flex gap-2">
+                  <Button variant="outline" size="sm" onClick={clearSearch}>
+                    Clear search
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => router.push("/assistant")}
+                    className="gap-1"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    Ask assistant
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <SearchPageContent />
+    </Suspense>
+  );
+}

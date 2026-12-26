@@ -1,0 +1,80 @@
+# Python
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+*-shm
+*-wal
+.env
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+frontend/.env*
+frontend/*.log
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/.pnpm-debug.log*
+backend/*.log
+
+# Miscellaneous
+*.pem
+*.tsbuildinfo
+.DS_Store
+frontend/.git-backup/
+vercel.env
+migration_backup/
+
+# Playwright test artifacts (generated, never commit)
+frontend/test-results/
+frontend/playwright-report/
+frontend/.playwright/
+# Local verification / forensic artifacts (do not commit)
+backend/_build_src_openapi.py
+backend/_diag_ai.py
+backend/verify_mongo_plans.py
+backend/verify_ssrf.py
+scripts/dump_hex.py
+scripts/inspect_deployed_search_spec.py
+scripts/repair_mojibake.py
+
+# Next.js workspace scratch paths (do not commit)
+.next/cache/imports/
+.next/cache/trace/
+frontend/.next/cache/imports/
+
+# Production verification run artifacts (do not commit)
+docs/production_verification_before.json
+
+# Extra forensic/retry scripts (do not commit)
+scripts/repair_search_comment.py
+
+frontend/.next/cache/trace/
+
+# Localized SearXNG production deploy copies (real app names/hosts stay local)
+infra/searxng/fly.toml.local
+infra/searxng/settings.production.local.yml
+
+.vercel
+.env*
+# ...but the secret-free environment templates belong in Git.
+!.env.production.example
+
+# IDE / editor configs
+.trae/
+
+# Temp files
+explore-head.tsx
+tmp_script/
