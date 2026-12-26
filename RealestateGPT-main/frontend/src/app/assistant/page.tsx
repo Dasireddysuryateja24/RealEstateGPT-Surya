@@ -24,7 +24,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { aiApi, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 import type { AssistantResponse, ScoredProperty } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { PropertyActions } from "@/components/property-actions";
@@ -162,7 +161,6 @@ function RecommendationCard({ property }: { property: ScoredProperty }) {
 }
 
 export default function AssistantPage() {
-  const { isAuthenticated, isLoading } = useAuth();
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<number | undefined>();
@@ -191,7 +189,7 @@ export default function AssistantPage() {
       sessionStorage.removeItem("assistant_draft");
       return () => window.clearTimeout(id);
     }
-  }, [isAuthenticated]);
+  }, []);
 
   const send = useCallback(
     async (event?: FormEvent, suggestion?: string) => {
@@ -252,17 +250,6 @@ export default function AssistantPage() {
     if (!message) return;
     void send(undefined, message);
   }, [send]);
-
-  if (isLoading) {
-    return (
-      <div className="mx-auto max-w-4xl px-4 py-24">
-        <div className="flex h-64 flex-col items-center justify-center gap-4">
-          <Sparkles className="h-10 w-10 animate-pulse text-green-600" />
-          <p className="text-slate-500">Initializing your property assistant…</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
