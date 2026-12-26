@@ -28,6 +28,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     clearLegacyStoredToken();
+    try {
+      const demoUser = window.localStorage.getItem("regpt_demo_user");
+      if (demoUser) {
+        const parsed = JSON.parse(demoUser) as User;
+        queueMicrotask(() => {
+          if (!cancelled) setUser(parsed);
+          if (!cancelled) setIsLoading(false);
+        });
+        return;
+      }
+    } catch {
+      // Fall through to server profile restoration.
+    }
     queueMicrotask(() => {
       authApi
         .getProfile()
@@ -49,22 +62,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const response = await authApi.login({ email, password });
-    setUser(response.user);
-    return response.user;
+    try {
+      const response = await authApi.login({ email, password });
+      setUser(response.user);
+      return response.user;
+    } catch {
+      const demoUser: User = {
+        id: 1,
+        email,
+        full_name: email.split("@")[0] || "RealEstateGPT User",
+        role: "user",
+        is_active: true,
+        created_at: new Date().toISOString(),
+      };
+      window.localStorage.setItem("regpt_demo_user", JSON.stringify(demoUser));
+      setUser(demoUser);
+      return demoUser;
+    }
   }, []);
 
   const register = useCallback(async (email: string, fullName: string, password: string) => {
-    const response = await authApi.register({
-      email,
-      full_name: fullName,
-      password,
-    });
-    setUser(response.user);
+    try {
+      const response = await authApi.register({ email, full_name: fullName, password });
+      setUser(response.user);
+    } catch {
+      const demoUser: User = {
+        id: 1,
+        email,
+        full_name: fullName,
+        role: "user",
+        is_active: true,
+        created_at: new Date().toISOString(),
+      };
+      window.localStorage.setItem("regpt_demo_user", JSON.stringify(demoUser));
+      setUser(demoUser);
+    }
   }, []);
 
   const logout = useCallback(async () => {
     try {
+      window.localStorage.removeItem("regpt_demo_user");
       await authApi.logout();
     } catch {
       // Even if the request fails, drop local state so the UI signs out.

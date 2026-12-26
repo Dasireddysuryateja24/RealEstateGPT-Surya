@@ -78,3 +78,5 @@ infra/searxng/settings.production.local.yml
 # Temp files
 explore-head.tsx
 tmp_script/
+
+.vercel
