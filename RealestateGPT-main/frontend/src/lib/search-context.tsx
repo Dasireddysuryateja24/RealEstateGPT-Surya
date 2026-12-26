@@ -368,6 +368,25 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           ? `properties near ${current.userCoords.lat.toFixed(4)}, ${current.userCoords.lng.toFixed(4)}`
           : "");
 
+      if (process.env.NODE_ENV === "production") {
+        const offline = buildOfflineSearch(unifiedQuery, current.filters);
+        cacheRef.current.set(requestSignature, { timestamp: Date.now(), data: offline });
+        setState((s) => ({
+          ...s,
+          results: offline.verified_properties,
+          sections: offline.sections,
+          webDiscoveries: [],
+          intent: offline.parsed ?? null,
+          signature: requestSignature,
+          fetchedAt: Date.now(),
+          hasResults: true,
+        }));
+        setStatus("ready");
+        setError(null);
+        runningRef.current.delete(requestSignature);
+        return;
+      }
+
       try {
         const data = await searchApi.unified(
           {
