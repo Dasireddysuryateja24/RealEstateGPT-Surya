@@ -261,69 +261,46 @@ export default function ExploreClient() {
     setPlacesByCategory({});
 
     try {
-      try {
-        const overpassQuery = `[out:json][timeout:12];(node["amenity"="hospital"](around:5000,${latitude},${longitude});node["amenity"="school"](around:5000,${latitude},${longitude});node["railway"="station"](around:5000,${latitude},${longitude}););out center 30;`;
-        const overpass = await fetch("https://overpass-api.de/api/interpreter", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ data: overpassQuery }),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (overpass.ok) {
-          const payload = await overpass.json() as { elements?: Array<{ id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }> };
-          const direct: Record<string, CategorizedPlace[]> = {};
-          for (const element of payload.elements ?? []) {
-            const lat = element.lat ?? element.center?.lat;
-            const lng = element.lon ?? element.center?.lon;
-            if (lat == null || lng == null) continue;
-            const tags = element.tags ?? {};
-            const categoryKey = tags.amenity === "hospital" ? "hospital" : tags.amenity === "school" ? "school" : tags.railway === "station" ? "public_transport" : null;
-            if (!categoryKey) continue;
-            (direct[categoryKey] ??= []).push({
-              provider: "openstreetmap",
-              place_id: String(element.id),
-              name: tags.name || (categoryKey === "hospital" ? "Hospital" : categoryKey === "school" ? "School" : "Metro station"),
-              latitude: lat,
-              longitude: lng,
-              attributions: ["OpenStreetMap contributors", "Overpass API"],
-              categoryKey,
-              categoryLabel: categoryKey === "hospital" ? "Hospitals" : categoryKey === "school" ? "Schools" : "Public transport",
-            });
-          }
-          if (Object.keys(direct).length > 0) {
-            setPlacesByCategory(direct);
-            setPlacesLoading(false);
-            return;
-          }
-        }
-      } catch {
-        // Fall through to the existing backend provider, then the UI can show a retry state.
-      }
-      // One combined Overpass query for every facility category: a single
-      // request keeps the public instance from rate limiting the search, and
-      // all category counts then come from the same successful fetch, so a
-      // count can never read 0 because one category silently failed.
-      const res = await locationsApi.nearbyMulti(
-        latitude,
-        longitude,
-        FACILITY_CATEGORIES.map((category) => category.key),
-        5
-      );
+      const delta = 0.055;
+      const viewbox = `${longitude - delta},${latitude + delta},${longitude + delta},${latitude - delta}`;
+      const queries: Array<{ categoryKey: FacilityKey; label: string; query: string }> = [
+        { categoryKey: "hospital", label: "Hospitals & Clinics", query: "hospital" },
+        { categoryKey: "school", label: "Schools & Colleges", query: "school" },
+        { categoryKey: "public_transport", label: "Bus Stops & Transport", query: "bus station" },
+        { categoryKey: "restaurant", label: "Restaurants & Cafes", query: "restaurant" },
+        { categoryKey: "shopping", label: "Shopping & Supermarkets", query: "supermarket" },
+        { categoryKey: "bank", label: "Banks & ATMs", query: "bank" },
+        { categoryKey: "park", label: "Parks & Recreation", query: "park" },
+      ];
       const next: Record<string, CategorizedPlace[]> = {};
-      for (const category of FACILITY_CATEGORIES) {
-        next[category.key] = (res.results?.[category.key] ?? []).map((place) => ({
-          ...place,
-          categoryKey: category.key,
-          categoryLabel: category.label,
-        }));
-      }
+      await Promise.all(queries.map(async (item) => {
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&bounded=1&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(item.query)}`;
+          const response = await fetch(url, {
+            headers: { "Accept": "application/json", "Accept-Language": "en" },
+            signal: AbortSignal.timeout(12000),
+          });
+          if (!response.ok) return;
+          const places = await response.json() as Array<{ place_id: number; display_name: string; lat: string; lon: string }>; 
+          next[item.categoryKey] = places.map((place) => ({
+            provider: "openstreetmap" as const,
+            place_id: String(place.place_id),
+            name: place.display_name.split(",")[0],
+            address: place.display_name,
+            latitude: Number(place.lat),
+            longitude: Number(place.lon),
+            attributions: ["OpenStreetMap contributors", "Nominatim"],
+            categoryKey: item.categoryKey,
+            categoryLabel: item.label,
+          }));
+        } catch {
+          next[item.categoryKey] = [];
+        }
+      }));
       setPlacesByCategory(next);
     } catch {
       setPlacesByCategory({});
-      setPlacesError(
-        "OpenStreetMap could not return nearby facilities for this location right now. " +
-          "The public Overpass service may be busy — try again in a moment."
-      );
+      setPlacesError("OpenStreetMap could not return nearby facilities for this location right now. Try again in a moment.");
     }
     setPlacesLoading(false);
   }, []);
