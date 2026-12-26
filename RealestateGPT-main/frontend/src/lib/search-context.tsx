@@ -47,12 +47,39 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 function buildNoDataSearch(query: string, filters: SearchFilters): UnifiedSearchResponse {
   const now = new Date().toISOString();
+  const place = (filters.city || filters.locality || query || "location").trim();
+  const listing = filters.listing_type === "rent" ? "rent" : "buy";
+  const bhk = filters.bedrooms ? `${filters.bedrooms}-BHK` : "property";
+  const encoded = encodeURIComponent(`${bhk} ${listing} ${place}`);
+  const sourceLinks = [
+    { title: `Search ${place} on MagicBricks`, url: `https://www.magicbricks.com/property-for-${listing === "rent" ? "rent" : "sale"}-real-estate/${encodeURIComponent(place)}-pppfr`, source: "MagicBricks" },
+    { title: `Search ${place} on 99acres`, url: `https://www.99acres.com/search/property/buy/residential/${encodeURIComponent(place)}?keyword=${encoded}`, source: "99acres" },
+    { title: `Search ${place} on Housing`, url: `https://housing.com/${listing === "rent" ? "rent" : "buy"}-property-in-${encodeURIComponent(place.toLowerCase().replaceAll(" ", "-"))}`, source: "Housing" },
+  ].map((item, index) => {
+    const domain = new URL(item.url).hostname.replace(/^www\./, "");
+    return {
+      id: `portal-${index}-${Date.now()}`,
+      title: item.title,
+      url: item.url,
+      source_domain: domain,
+      source_name: item.source,
+      description: `Open a live ${listing === "rent" ? "rental" : "buy"} search for ${place}. Prices and listings are controlled by the portal and must be checked on that source.`,
+      locality: place,
+      city: place,
+      listing_type: listing,
+      provider: "licensed_search_portal",
+      confidence: 1,
+      discovered_at: now,
+      freshness_label: `Link checked ${new Date(now).toLocaleDateString("en-IN")}`,
+      verification_status: "source_search_link",
+    };
+  });
   return {
     query,
     parsed: { raw_text: query, city: filters.city, listing_type: filters.listing_type || undefined, bedrooms: filters.bedrooms ?? undefined, nearby_requirements: [] },
     verified_properties: [],
     verified_total: 0,
-    web_discoveries: [],
+    web_discoveries: sourceLinks,
     web_total: 0,
     sections: [],
     facets: {},

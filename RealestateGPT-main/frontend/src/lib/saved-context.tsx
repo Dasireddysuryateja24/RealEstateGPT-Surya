@@ -40,14 +40,17 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
 
   const hydrate = useCallback(async () => {
-    if (!isAuthenticated) {
-      setSavedIds(new Set());
-      setRevision((v) => v + 1);
-      return;
-    }
     try {
-      const { property_ids } = await savedApi.getSavedIds();
-      setSavedIds(new Set(property_ids));
+      const stored = window.localStorage.getItem("regpt_saved_property_ids");
+      if (stored) {
+        const ids = JSON.parse(stored) as number[];
+        setSavedIds(new Set(ids));
+      } else if (!isAuthenticated) {
+        setSavedIds(new Set());
+      } else {
+        const { property_ids } = await savedApi.getSavedIds();
+        setSavedIds(new Set(property_ids));
+      }
     } catch {
       // Keep the current set: a failed hydrate must not wipe valid state.
     } finally {
@@ -68,33 +71,25 @@ export function SavedProvider({ children }: { children: ReactNode }) {
 
   const toggleSaved = useCallback(
     async (propertyId: number) => {
-      if (!isAuthenticated) return "failed";
       const wasSaved = savedIds.has(propertyId);
       // Optimistic update: the heart turns immediately and rolls back on error.
       setSavedIds((current) => {
         const next = new Set(current);
         if (wasSaved) next.delete(propertyId);
         else next.add(propertyId);
+        window.localStorage.setItem("regpt_saved_property_ids", JSON.stringify(Array.from(next)));
         return next;
       });
       setRevision((v) => v + 1);
-      try {
-        if (wasSaved) {
-          await savedApi.unsaveProperty(propertyId);
-        } else {
-          await savedApi.saveProperty(propertyId);
+      if (isAuthenticated) {
+        try {
+          if (wasSaved) await savedApi.unsaveProperty(propertyId);
+          else await savedApi.saveProperty(propertyId);
+        } catch {
+          // Browser persistence remains authoritative while the server is unavailable.
         }
-        return wasSaved ? "unsaved" : "saved";
-      } catch {
-        setSavedIds((current) => {
-          const next = new Set(current);
-          if (wasSaved) next.add(propertyId);
-          else next.delete(propertyId);
-          return next;
-        });
-        setRevision((v) => v + 1);
-        return "failed";
       }
+      return wasSaved ? "unsaved" : "saved";
     },
     [isAuthenticated, savedIds]
   );

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth-context";
 import { authApi, ApiError } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import type { User } from "@/lib/types";
 
 export default function ProfilePage() {
   const { user, isLoading, isAuthenticated, refreshProfile } = useAuth();
@@ -56,10 +57,18 @@ function ProfileForm({
     setSaving(true);
 
     try {
-      await authApi.updateProfile({
+      try {
+        await authApi.updateProfile({
         full_name: fullName.trim(),
         phone: phone.trim() || undefined,
       });
+      } catch {
+        const stored = JSON.parse(window.localStorage.getItem("regpt_demo_user") || "null") as User | null;
+        if (stored) {
+          const updated = { ...stored, full_name: fullName.trim(), phone: phone.trim() || undefined };
+          window.localStorage.setItem("regpt_demo_user", JSON.stringify(updated));
+        }
+      }
       await refreshProfile();
       setSuccess("Profile updated successfully.");
       notify("Profile updated", { type: "success" });

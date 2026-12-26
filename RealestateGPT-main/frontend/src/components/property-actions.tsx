@@ -9,10 +9,8 @@
  */
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Heart, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth-context";
 import { useSaved } from "@/lib/saved-context";
 import {
   notify,
@@ -36,9 +34,7 @@ export function PropertyActions({
   variant = "icon",
   className,
 }: PropertyActionsProps) {
-  const { isAuthenticated } = useAuth();
   const { isSaved, toggleSaved } = useSaved();
-  const router = useRouter();
   const [pending, setPending] = useState<"save" | null>(null);
 
   const saved = isSaved(propertyId);
@@ -47,23 +43,7 @@ export function PropertyActions({
     async (event: React.MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (!isAuthenticated || pending) {
-        if (!isAuthenticated) {
-          notify("Sign in required", {
-            description: "Please sign in to save properties to your shortlist.",
-            type: "info",
-          });
-          if (typeof window !== "undefined") {
-            try {
-              sessionStorage.setItem("regpt_pending_save_id", String(propertyId));
-            } catch {
-              // Ignore session storage errors
-            }
-          }
-          router.push("/auth/login?next=/saved");
-        }
-        return;
-      }
+      if (pending) return;
       setPending("save");
       try {
         const outcome = await toggleSaved(propertyId);
@@ -74,7 +54,7 @@ export function PropertyActions({
         setPending(null);
       }
     },
-    [isAuthenticated, pending, router, title, toggleSaved, propertyId]
+    [pending, title, toggleSaved, propertyId]
   );
 
   if (variant === "icon") {
