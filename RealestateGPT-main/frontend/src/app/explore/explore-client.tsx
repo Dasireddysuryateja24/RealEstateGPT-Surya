@@ -366,10 +366,9 @@ export default function ExploreClient() {
       try {
         let geo: { latitude: number; longitude: number; formatted_address: string };
         try {
-          geo = await locationsApi.geocode(text);
-        } catch {
           const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`, {
             headers: { "Accept": "application/json", "Accept-Language": "en" },
+            signal: AbortSignal.timeout(12000),
           });
           if (!response.ok) throw new Error("geocoding unavailable");
           const matches = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
@@ -379,6 +378,8 @@ export default function ExploreClient() {
             longitude: Number(matches[0].lon),
             formatted_address: matches[0].display_name,
           };
+        } catch {
+          geo = await locationsApi.geocode(text);
         }
         const nextCenter: [number, number] = [geo.latitude, geo.longitude];
         setCenter(nextCenter);
@@ -394,7 +395,7 @@ export default function ExploreClient() {
         setResolvedLabel(null);
         setGeoError(
           error instanceof Error
-            ? `Could not find "${text}" on OpenStreetMap. Try a different city, locality, or address.`
+            ? `Could not find "${text}". Try a different city, locality, or address.`
             : `Could not geocode "${text}".`
         );
       }
