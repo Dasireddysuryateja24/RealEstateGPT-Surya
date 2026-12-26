@@ -393,7 +393,7 @@ function SearchPageContent() {
   const hasVerified = state.sections.length > 0 && totalCount > 0;
 
   const webNotice = !loading && hydrated && !hasVerified
-    ? "Live property inventory is not connected yet. Location search works, but no listing prices or source links are available until a licensed property provider is configured."
+    ? "No licensed property inventory is connected. Real listing prices are unavailable, but the live property search links below let you check current listings with the source portals."
     : null;
 
   return (
