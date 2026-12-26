@@ -28,12 +28,12 @@ export function isLoopbackApiBase(base: string): boolean {
 }
 
 export function resolveApiBase(): string {
-  const configured = (process.env.NEXT_PUBLIC_API_URL || "").trim();
-  if (configured && (!isLoopbackApiBase(configured) || process.env.NODE_ENV !== "production")) {
-    return configured.replace(/\/+$/, "");
-  }
-  if (typeof window !== "undefined" && process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production") {
     return SAME_ORIGIN_API_BASE;
+  }
+  const configured = (process.env.NEXT_PUBLIC_API_URL || "").trim();
+  if (configured && !isLoopbackApiBase(configured)) {
+    return configured.replace(/\/+$/, "");
   }
   return LOCAL_DEV_API_BASE;
 }
