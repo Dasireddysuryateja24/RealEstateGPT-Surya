@@ -53,15 +53,12 @@ function buildOfflineSearch(query: string, filters: SearchFilters): UnifiedSearc
     { id: 1003, title: "Modern 3 BHK for Rent", slug: "modern-3-bhk-rent-hyderabad", price: 42000, rent_amount: 42000, rent_period: "monthly", property_type: "apartment", listing_type: "rent", bedrooms: 3, bathrooms: 2, area_sqft: 1320, locality: "Gachibowli", city: "Hyderabad", state: "Telangana", address: "Gachibowli, Hyderabad", verification_status: "demonstration", is_featured: false, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
     { id: 1004, title: "4 BHK Independent Villa", slug: "4-bhk-villa-hyderabad", price: 22000000, property_type: "villa", listing_type: "sale", bedrooms: 4, bathrooms: 4, area_sqft: 2800, locality: "Nanakramguda", city: "Hyderabad", state: "Telangana", address: "Nanakramguda, Hyderabad", verification_status: "demonstration", is_featured: true, is_synthetic: true, amenities: [], created_at: now, updated_at: now },
   ];
-  const haystack = (query + " " + (filters.city ?? "") + " " + (filters.locality ?? "")).toLowerCase();
   const selected = catalogue.filter((property) => {
     if (filters.listing_type && property.listing_type !== filters.listing_type) return false;
     if (filters.property_type && property.property_type !== filters.property_type) return false;
     if (filters.bedrooms && property.bedrooms !== filters.bedrooms) return false;
     if (filters.max_price && property.listing_type === "sale" && property.price > filters.max_price) return false;
-    if (!haystack.trim()) return true;
-    const text = `${property.title} ${property.city} ${property.locality} ${property.property_type}`.toLowerCase();
-    return haystack.split(/\s+/).filter((word) => word.length > 2).every((word) => text.includes(word) || ["near", "metro", "home", "rent", "buy", "property"].includes(word));
+    return true;
   });
   const properties = selected.length > 0 ? selected : catalogue;
   return {
