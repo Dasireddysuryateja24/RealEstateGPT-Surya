@@ -451,7 +451,7 @@ export default function ExploreClient() {
     if (verifiedCount > 0) {
       tabs.push({
         key: "verified",
-        label: "Verified Properties",
+        label: "Property Listings",
         count: verifiedCount,
         icon: Building2,
       });
@@ -465,7 +465,7 @@ export default function ExploreClient() {
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Explore Map</h1>
         <p className="mt-1.5 text-muted-foreground">
           Search any city, locality, landmark, or address. Geocoded with OpenStreetMap Nominatim;
-          nearby facilities come from Overpass and verified listings from our catalogue.
+          live nearby facilities are retrieved through OpenStreetMap/Nominatim.
         </p>
       </div>
 
@@ -601,7 +601,7 @@ export default function ExploreClient() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-foreground">
                 {selected === "verified"
-                  ? "Verified Properties"
+                  ? "Property Listings"
                   : selected === "all"
                     ? "All nearby places"
                     : FACILITY_CATEGORIES.find((c) => c.key === selected)?.label}
@@ -711,7 +711,7 @@ export default function ExploreClient() {
                 {selected === "all" && (
                   <h3 className="flex items-center gap-1.5 pt-1 text-sm font-semibold text-foreground">
                     <Building2 className="h-4 w-4 text-primary" />
-                    Verified Properties
+                    Property Listings
                     <span className="text-xs font-normal tabular-nums text-muted-foreground">
                       ({verifiedCount})
                     </span>
@@ -736,7 +736,7 @@ export default function ExploreClient() {
           {geoState === "idle" && (
             <EmptyState
               title="Explore a city or landmark"
-              description="Search a city, locality, landmark or address — or use your current location — to see nearby facilities and verified listings on the map."
+              description="Search a city, locality, landmark or address — or use your current location — to see live nearby facilities on the map."
             />
           )}
         </div>
